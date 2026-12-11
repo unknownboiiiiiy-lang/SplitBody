@@ -2,6 +2,7 @@ package com.splitbody;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -40,6 +41,12 @@ public final class SplitManager {
     private boolean running;
     private Mode mode = Mode.RING;
     private boolean sharedInv = true;
+    private boolean sharedHealth;
+    private boolean sharedHunger;
+    private boolean soulbound;
+    /** True while we are killing teammates ourselves, so those deaths don't trigger anything again. */
+    private boolean cascading;
+    private List<Set<UUID>> groups = new ArrayList<>();
     private boolean manual;
     private int timerSeconds; // 0 = off
     private int remaining;
@@ -51,6 +58,7 @@ public final class SplitManager {
     private Set<UUID> lastEligible = new HashSet<>();
     private final Set<UUID> oddNotified = new HashSet<>();
     private final SharedInventory shared = new SharedInventory(this);
+    private final SharedVitals vitals = new SharedVitals(this);
 
     // ------------------------------------------------------------------ basics
 
@@ -72,6 +80,18 @@ public final class SplitManager {
 
     public boolean sharedInv() {
         return sharedInv;
+    }
+
+    public boolean sharedHealth() {
+        return sharedHealth;
+    }
+
+    public boolean sharedHunger() {
+        return sharedHunger;
+    }
+
+    public boolean soulbound() {
+        return soulbound;
     }
 
     public int timerSeconds() {
@@ -138,6 +158,8 @@ public final class SplitManager {
         shared.dissolveAll();
         Map<UUID, UUID> old = legsOf;
         legsOf = new LinkedHashMap<>();
+        groups = new ArrayList<>();
+        vitals.clear();
         ringOrder.clear();
         oddNotified.clear();
         for (ServerPlayer p : McCompat.players(server)) {
@@ -187,11 +209,95 @@ public final class SplitManager {
         this.sharedInv = on;
         if (running) {
             if (on) {
-                shared.regroup(groupSets(legsOf));
+                shared.regroup(groups);
             } else {
                 shared.dissolveAll();
             }
             syncAll();
+        }
+    }
+
+    public void setSharedHealth(boolean on) {
+        this.sharedHealth = on;
+        if (on) {
+            vitals.resetHealth();
+        }
+        syncAll();
+    }
+
+    public void setSharedHunger(boolean on) {
+        this.sharedHunger = on;
+        if (on) {
+            vitals.resetHunger();
+        }
+        syncAll();
+    }
+
+    public void setSoulbound(boolean on) {
+        this.soulbound = on;
+        syncAll();
+    }
+
+    /** Runs {@code action} with the "we are the ones killing" guard up. */
+    void cascade(Runnable action) {
+        boolean before = cascading;
+        cascading = true;
+        try {
+            action.run();
+        } finally {
+            cascading = before;
+        }
+    }
+
+    /**
+     * Soulbound Deaths (ServerLivingEntityEvents.AFTER_DEATH): when a linked player really dies,
+     * everyone in THEIR linked group dies with them. In ring mode that is the whole ring; in pairs
+     * mode only the partner; unlinked players and other pairs are untouched.
+     */
+    public void onDeath(ServerPlayer dead, DamageSource source) {
+        if (!running || !soulbound || cascading || server == null) {
+            return;
+        }
+        Set<UUID> group = null;
+        for (Set<UUID> g : groups) {
+            if (g.contains(dead.getUUID())) {
+                group = g;
+                break;
+            }
+        }
+        if (group == null) {
+            return;
+        }
+        List<ServerPlayer> victims = new ArrayList<>();
+        for (UUID id : group) {
+            ServerPlayer p = player(id);
+            if (p != null && !p.getUUID().equals(dead.getUUID()) && !p.isRemoved()
+                    && McCompat.isEligible(p) && !McCompat.isDying(p)) {
+                victims.add(p);
+            }
+        }
+        if (victims.isEmpty()) {
+            return;
+        }
+        cascade(() -> {
+            for (ServerPlayer v : victims) {
+                McCompat.kill(v);
+            }
+        });
+        StringBuilder names = new StringBuilder();
+        for (ServerPlayer v : victims) {
+            if (names.length() > 0) {
+                names.append(", ");
+            }
+            names.append(McCompat.name(v));
+        }
+        McCompat.broadcast(server, Component.literal("[SplitBody] " + McCompat.name(dead)
+                + " died - Soulbound took " + names + " down with them!").withStyle(ChatFormatting.DARK_RED));
+        for (UUID id : group) {
+            ServerPlayer p = player(id);
+            if (p != null) {
+                McCompat.sound(p, SoundEvents.WITHER_DEATH, 0.8f, 1.0f);
+            }
         }
     }
 
@@ -317,8 +423,10 @@ public final class SplitManager {
     private void applyLinks(Map<UUID, UUID> newLinks, boolean announce) {
         Map<UUID, UUID> old = legsOf;
         legsOf = newLinks;
+        groups = groupSets(newLinks);
+        vitals.regroup(groups);
         if (sharedInv) {
-            shared.regroup(groupSets(newLinks));
+            shared.regroup(groups);
         }
         Map<UUID, UUID> oldDriver = invert(old);
         Map<UUID, UUID> newDriver = invert(newLinks);
@@ -426,6 +534,9 @@ public final class SplitManager {
         if (sharedInv) {
             shared.tick();
         }
+        if (sharedHealth || sharedHunger) {
+            vitals.tick(sharedHealth, sharedHunger);
+        }
         if (dirty) {
             dirty = false;
             membershipChanged();
@@ -485,6 +596,8 @@ public final class SplitManager {
         lastEligible.remove(p.getUUID());
         ringOrder.remove(p.getUUID());
         legsOf = links;
+        groups = groupSets(links);
+        vitals.regroup(groups);
         dirty = true;
     }
 
@@ -509,7 +622,7 @@ public final class SplitManager {
         McCompat.send(p, new Payloads.Hud(true,
                 target == null ? "" : nameOf(target),
                 driver == null ? "" : nameOf(driver),
-                sharedInv,
+                Payloads.Hud.flags(sharedInv, sharedHealth, sharedHunger, soulbound),
                 timerSeconds > 0 ? Math.max(0, remaining) : -1));
     }
 
@@ -517,6 +630,9 @@ public final class SplitManager {
         List<String> out = new ArrayList<>();
         out.add((running ? "Running" : "Stopped") + " | mode: " + mode.id() + (manual ? " (manual links)" : "")
                 + " | shared inventory: " + (sharedInv ? "ON" : "OFF")
+                + " | shared health: " + (sharedHealth ? "ON" : "OFF")
+                + " | shared hunger: " + (sharedHunger ? "ON" : "OFF")
+                + " | soulbound: " + (soulbound ? "ON" : "OFF")
                 + " | timer: " + (timerSeconds > 0 ? timerSeconds + "s (" + Math.max(0, remaining) + "s left)" : "off"));
         if (!running) {
             return out;

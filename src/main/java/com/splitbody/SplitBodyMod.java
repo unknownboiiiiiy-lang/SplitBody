@@ -2,11 +2,13 @@ package com.splitbody;
 
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.server.level.ServerPlayer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -35,6 +37,13 @@ public class SplitBodyMod implements ModInitializer {
         // ---- players
         ServerPlayerEvents.JOIN.register(manager::onJoin);
         ServerPlayerEvents.LEAVE.register(manager::onLeave);
+
+        // ---- Soulbound Deaths
+        ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
+            if (entity instanceof ServerPlayer player) {
+                manager.onDeath(player, source);
+            }
+        });
 
         // ---- commands
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->

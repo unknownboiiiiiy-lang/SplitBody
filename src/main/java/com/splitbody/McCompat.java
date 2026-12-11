@@ -11,6 +11,7 @@ import net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket;
 import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.permissions.Permissions;
 import net.minecraft.sounds.SoundEvent;
@@ -120,6 +121,50 @@ public final class McCompat {
         if (!stack.isEmpty()) {
             p.drop(stack, false, Prediction.SERVER_ONLY);
         }
+    }
+
+    // ------------------------------------------------------------------ health / hunger / death
+
+    public static boolean isDying(ServerPlayer p) {
+        return p.isDeadOrDying();
+    }
+
+    public static int entityId(ServerPlayer p) {
+        return p.getId();
+    }
+
+    public static float health(ServerPlayer p) {
+        return p.getHealth();
+    }
+
+    public static float maxHealth(ServerPlayer p) {
+        return p.getMaxHealth();
+    }
+
+    public static void setHealth(ServerPlayer p, float health) {
+        p.setHealth(health);
+    }
+
+    public static int food(ServerPlayer p) {
+        return p.getFoodData().getFoodLevel();
+    }
+
+    public static float saturation(ServerPlayer p) {
+        return p.getFoodData().getSaturationLevel();
+    }
+
+    public static void setFood(ServerPlayer p, int food, float saturation) {
+        p.getFoodData().setFoodLevel(food);
+        p.getFoodData().setSaturation(saturation);
+    }
+
+    /** A real death (not a status effect): in 26.3 Entity.kill takes the ServerLevel. */
+    public static void kill(ServerPlayer p) {
+        p.kill((ServerLevel) p.level());
+    }
+
+    public static void broadcast(MinecraftServer server, Component text) {
+        server.getPlayerList().broadcastSystemMessage(text, false);
     }
 
     // ------------------------------------------------------------------ permissions

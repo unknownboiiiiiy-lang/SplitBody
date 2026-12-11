@@ -26,7 +26,7 @@ public final class SplitCommands {
         dispatcher.register(Commands.literal("splitbody")
                 .requires(source -> allowed(source, manager))
                 .executes(ctx -> {
-                    info(ctx, "Usage: /splitbody <start|stop|shuffle|mode <ring|pairs>|link <driver> <legs>|timer <time|off>|sharedinv <on|off>|status>");
+                    info(ctx, "Usage: /splitbody <start|stop|shuffle|mode <ring|pairs>|link <driver> <legs>|timer <time|off>|sharedinv|sharedhealth|sharedhunger|soulbound <on|off>|status>");
                     return 1;
                 })
                 .then(Commands.literal("start").executes(ctx -> {
@@ -96,12 +96,28 @@ public final class SplitCommands {
                 .then(Commands.literal("sharedinv")
                         .then(Commands.literal("on").executes(ctx -> sharedInv(ctx, manager, true)))
                         .then(Commands.literal("off").executes(ctx -> sharedInv(ctx, manager, false))))
+                .then(Commands.literal("sharedhealth")
+                        .then(Commands.literal("on").executes(ctx -> toggle(ctx, "Shared health", true, manager::setSharedHealth)))
+                        .then(Commands.literal("off").executes(ctx -> toggle(ctx, "Shared health", false, manager::setSharedHealth))))
+                .then(Commands.literal("sharedhunger")
+                        .then(Commands.literal("on").executes(ctx -> toggle(ctx, "Shared hunger", true, manager::setSharedHunger)))
+                        .then(Commands.literal("off").executes(ctx -> toggle(ctx, "Shared hunger", false, manager::setSharedHunger))))
+                .then(Commands.literal("soulbound")
+                        .then(Commands.literal("on").executes(ctx -> toggle(ctx, "Soulbound Deaths", true, manager::setSoulbound)))
+                        .then(Commands.literal("off").executes(ctx -> toggle(ctx, "Soulbound Deaths", false, manager::setSoulbound))))
                 .then(Commands.literal("status").executes(ctx -> {
                     for (String line : manager.statusLines()) {
                         info(ctx, line);
                     }
                     return 1;
                 })));
+    }
+
+    private static int toggle(CommandContext<CommandSourceStack> ctx, String label, boolean on,
+                              java.util.function.Consumer<Boolean> setter) {
+        setter.accept(on);
+        ok(ctx, label + " " + (on ? "ON" : "OFF") + ".");
+        return 1;
     }
 
     private static int mode(CommandContext<CommandSourceStack> ctx, SplitManager manager, SplitManager.Mode mode) {

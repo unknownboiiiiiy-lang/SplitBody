@@ -65,8 +65,22 @@ public final class ClientCompat {
         colors.add(hud.keysTarget().isEmpty() ? GREY : WHITE);
         lines.add("Your Legs ← " + (hud.legsDriver().isEmpty() ? "(nobody)" : hud.legsDriver() + " (Keys)"));
         colors.add(hud.legsDriver().isEmpty() ? GREY : WHITE);
-        lines.add("Shared Inv: " + (hud.sharedInv() ? "ON" : "OFF"));
-        colors.add(WHITE);
+        List<String> shared = new ArrayList<>();
+        if (hud.sharedInv()) {
+            shared.add("Inv");
+        }
+        if (hud.sharedHealth()) {
+            shared.add("Health");
+        }
+        if (hud.sharedHunger()) {
+            shared.add("Hunger");
+        }
+        lines.add("Shared: " + (shared.isEmpty() ? "OFF" : String.join(", ", shared)));
+        colors.add(shared.isEmpty() ? GREY : WHITE);
+        if (hud.soulbound()) {
+            lines.add("Soulbound: ON");
+            colors.add(RED);
+        }
         if (hud.shuffleSeconds() >= 0) {
             int s = hud.shuffleSeconds();
             lines.add("Shuffle in: " + (s / 60) + ":" + String.format("%02d", s % 60));

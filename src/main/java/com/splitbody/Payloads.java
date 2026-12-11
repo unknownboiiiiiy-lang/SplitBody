@@ -56,20 +56,48 @@ public final class Payloads {
     /**
      * Server -> player: everything the HUD and the input mixin need to know.
      * keysTarget / legsDriver are player names, empty when there is no such link.
+     * flags is a bit set of the shared/soulbound toggles (see FLAG_*), packed into one int because
+     * StreamCodec.composite only takes a handful of fields.
      * shuffleSeconds is -1 when the auto-shuffle timer is off.
      */
-    public record Hud(boolean active, String keysTarget, String legsDriver, boolean sharedInv, int shuffleSeconds)
+    public record Hud(boolean active, String keysTarget, String legsDriver, int flags, int shuffleSeconds)
             implements CustomPacketPayload {
         public static final CustomPacketPayload.Type<Hud> TYPE = new CustomPacketPayload.Type<>(McCompat.id("hud"));
         public static final StreamCodec<RegistryFriendlyByteBuf, Hud> CODEC = StreamCodec.composite(
                 ByteBufCodecs.BOOL, Hud::active,
                 ByteBufCodecs.STRING_UTF8, Hud::keysTarget,
                 ByteBufCodecs.STRING_UTF8, Hud::legsDriver,
-                ByteBufCodecs.BOOL, Hud::sharedInv,
+                ByteBufCodecs.VAR_INT, Hud::flags,
                 ByteBufCodecs.VAR_INT, Hud::shuffleSeconds,
                 Hud::new);
 
-        public static final Hud OFF = new Hud(false, "", "", false, -1);
+        public static final int FLAG_INV = 1;
+        public static final int FLAG_HEALTH = 2;
+        public static final int FLAG_HUNGER = 4;
+        public static final int FLAG_SOULBOUND = 8;
+
+        public static final Hud OFF = new Hud(false, "", "", 0, -1);
+
+        public static int flags(boolean inv, boolean health, boolean hunger, boolean soulbound) {
+            return (inv ? FLAG_INV : 0) | (health ? FLAG_HEALTH : 0) | (hunger ? FLAG_HUNGER : 0)
+                    | (soulbound ? FLAG_SOULBOUND : 0);
+        }
+
+        public boolean sharedInv() {
+            return (flags & FLAG_INV) != 0;
+        }
+
+        public boolean sharedHealth() {
+            return (flags & FLAG_HEALTH) != 0;
+        }
+
+        public boolean sharedHunger() {
+            return (flags & FLAG_HUNGER) != 0;
+        }
+
+        public boolean soulbound() {
+            return (flags & FLAG_SOULBOUND) != 0;
+        }
 
         @Override
         public CustomPacketPayload.Type<? extends CustomPacketPayload> type() {
