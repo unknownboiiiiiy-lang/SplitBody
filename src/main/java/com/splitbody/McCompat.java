@@ -15,6 +15,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.permissions.Permissions;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Prediction;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.List;
@@ -117,7 +118,7 @@ public final class McCompat {
 
     public static void dropAt(ServerPlayer p, ItemStack stack) {
         if (!stack.isEmpty()) {
-            p.drop(stack, false);
+            p.drop(stack, false, Prediction.SERVER_ONLY);
         }
     }
 
