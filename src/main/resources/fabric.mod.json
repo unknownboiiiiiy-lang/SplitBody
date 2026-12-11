@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "splitbody",
+  "version": "${version}",
+  "name": "SplitBody",
+  "description": "Your mouse and camera stay yours, but your keyboard drives someone else's legs (and someone else's keyboard drives yours). Every player needs the mod installed.",
+  "authors": ["SplitBody"],
+  "license": "MIT",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["com.splitbody.SplitBodyMod"],
+    "client": ["com.splitbody.client.SplitBodyClient"]
+  },
+  "mixins": ["splitbody.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.19.0",
+    "minecraft": "~26.3",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}
